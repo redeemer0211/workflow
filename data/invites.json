@@ -1,0 +1,29 @@
+[
+  {
+    "id": "inv_1786939649750_2htcm",
+    "email": "redeemer0211@gmail.com",
+    "role": "tl",
+    "tokenHash": "66007fdfdbf44becfdc5d3518781972543f80fafad04efa32d176b29fbc5f597",
+    "createdAt": "2026-08-17T04:07:29.750Z",
+    "expiresAt": "2026-08-24T04:07:29.750Z",
+    "acceptedAt": "2026-08-17T04:10:33.432Z"
+  },
+  {
+    "id": "inv_1787582609711_uuejo",
+    "email": "redeemer0211@gmail.com",
+    "role": "user",
+    "tokenHash": "e6ec9b34943a161271a36bc0273b102f18ef47f6e9b9b8053dccad4480d35697",
+    "createdAt": "2026-08-24T14:43:29.711Z",
+    "expiresAt": "2026-08-31T14:43:29.711Z",
+    "acceptedAt": "2026-08-24T14:55:30.330Z"
+  },
+  {
+    "id": "inv_1787625292707_stvvh",
+    "email": "etherial.roll3@gmail.com",
+    "role": "tl",
+    "tokenHash": "2c9ca7ab8d1e382fe2215c479a7384898b89212077b318153f0d4d8d0485c3db",
+    "createdAt": "2026-08-25T02:34:52.706Z",
+    "expiresAt": "2026-09-01T02:34:52.706Z",
+    "acceptedAt": "2026-08-25T02:35:41.032Z"
+  }
+]

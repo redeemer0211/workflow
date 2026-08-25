@@ -1,0 +1,33 @@
+[
+  {
+    "username": "$lkg_asp12415%4%S#$",
+    "passwordHash": "pbkdf2_sha256$210000$ec7cf56a36bb490a73872d3a93fb42cd$d895d314ec59419adf9efbe21d5fbe1e0845bf613ae749489e9fce54ea8c2fc6",
+    "role": "admin",
+    "createdAt": "2026-08-17T04:04:02.054Z",
+    "fullName": "Administrator",
+    "employeeNumber": "",
+    "email": "",
+    "profileComplete": true,
+    "onLeave": false
+  },
+  {
+    "username": "redeemer0211",
+    "passwordHash": "pbkdf2_sha256$210000$d8c9070c7ac237ab68aa7cfb5fd99f9b$b5d0321884b0dea216a70eaeb1da9a89d461050b99bf57930682a79f7f4b463a",
+    "role": "user",
+    "createdAt": "2026-08-24T14:55:30.393Z",
+    "fullName": "Alvin Mangubat",
+    "employeeNumber": "2301945",
+    "email": "redeemer0211@gmail.com",
+    "profileComplete": true
+  },
+  {
+    "username": "Etheria",
+    "passwordHash": "pbkdf2_sha256$210000$a9255dc4aea4708c2a1422f958359c38$b5d244ae7bf9d765a3c07d473fee00726ab148eed3f7a7c6c2311e94a471f76a",
+    "role": "tl",
+    "createdAt": "2026-08-25T02:35:41.093Z",
+    "fullName": "Etheria",
+    "employeeNumber": "Roll",
+    "email": "etherial.roll3@gmail.com",
+    "profileComplete": true
+  }
+]
