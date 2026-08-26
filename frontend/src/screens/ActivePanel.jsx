@@ -169,7 +169,6 @@ export default function ActivePanel({ task, onChanged }) {
       </div>
       <h2 className="mb-1 text-xl font-semibold text-gray-900">{task.name}</h2>
       <div className="mb-6 font-mono text-xs text-gray-400">Procore # {task.procoreNumber}</div>
-      <div className="mb-1 font-mono text-xs text-gray-400">Procore # {task.procoreNumber}</div>
       <div className="mb-6 text-xs text-gray-400">
           {task.startedAt
           ? 'Started at ' + new Date(task.startedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
