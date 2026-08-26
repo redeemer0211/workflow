@@ -1,0 +1,9 @@
+{
+  "installCommand": "npm install",
+  "buildCommand": "cd frontend && npm install && npm run build",
+  "outputDirectory": "frontend/dist",
+  "rewrites": [
+    { "source": "/graphql", "destination": "/api/graphql" },
+    { "source": "/((?!api/).*)", "destination": "/index.html" }
+  ]
+}

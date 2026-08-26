@@ -236,8 +236,8 @@ export const resolvers = {
   Mutation: {
     login: async (_parent, { username, password }, ctx) => {
       const ip = (ctx.req && ctx.req.ip) || 'unknown';
-      if (isLoginLocked(ip, username)) {
-        const mins = remainingLockoutMinutes(ip, username);
+      if (await isLoginLocked(ip, username)) {
+        const mins = await remainingLockoutMinutes(ip, username);
         await logRaw(ctx, {
           actorUsername: username,
           action: 'auth.login_rate_limited',
@@ -251,7 +251,7 @@ export const resolvers = {
       const users = await store.getUsers();
       const user = users.find((u) => u.username.toLowerCase() === username.toLowerCase());
       if (!user || !(await comparePassword(password, user.passwordHash))) {
-        recordFailedLogin(ip, username);
+        await recordFailedLogin(ip, username);
         await logRaw(ctx, {
           actorUsername: username,
           action: 'auth.login_failed',
@@ -259,7 +259,7 @@ export const resolvers = {
         });
         throw new GraphQLError('Incorrect username or password.', { extensions: { code: 'UNAUTHENTICATED' } });
       }
-      clearLoginAttempts(ip, username);
+      await clearLoginAttempts(ip, username);
       setAuthCookie(ctx.res, user.username);
       await logRaw(ctx, {
         actorUsername: user.username,

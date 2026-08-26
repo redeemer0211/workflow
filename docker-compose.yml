@@ -1,10 +1,57 @@
 services:
+  # Local/self-hosted equivalent of a MongoDB Atlas cluster — same
+  # database engine, same store.js code talks to either one identically.
+  # Configured as a single-node replica set (not a plain standalone
+  # instance) because store.js's atomic updates use MongoDB transactions,
+  # which require a replica set — every Atlas cluster (including the free
+  # M0 tier) already is one, but a default local `mongod` isn't unless
+  # told to be.
+  mongo:
+    image: mongo:7
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # One-shot: turns the single mongo node above into a (single-member)
+  # replica set. Idempotent — checks rs.status() first, so re-running
+  # `docker compose up` against an already-initialized volume doesn't
+  # error out. Exits after running once; the backend waits for it to
+  # finish successfully before starting.
+  mongo-init:
+    image: mongo:7
+    depends_on:
+      mongo:
+        condition: service_healthy
+    restart: "no"
+    entrypoint:
+      [
+        "mongosh",
+        "--host",
+        "mongo:27017",
+        "--quiet",
+        "--eval",
+        "try { rs.status() } catch (e) { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'mongo:27017' }] }) }",
+      ]
+
   backend:
     build: ./backend
     env_file:
       - ./backend/.env
-    volumes:
-      - backend_data:/app/data
+    environment:
+      # Overrides whatever's in backend/.env — inside the Docker network,
+      # the database is reachable at the service name "mongo", not
+      # localhost. Everything else (JWT_SECRET, PASSWORD_PEPPER, etc.)
+      # still comes from backend/.env normally.
+      MONGODB_URI: mongodb://mongo:27017/workflow?replicaSet=rs0
+    depends_on:
+      mongo-init:
+        condition: service_completed_successfully
     ports:
       - "4000:4000"
     restart: unless-stopped
@@ -18,4 +65,4 @@ services:
     restart: unless-stopped
 
 volumes:
-  backend_data:
+  mongo_data:

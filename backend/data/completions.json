@@ -1,0 +1,18 @@
+[
+  {
+    "taskId": "t_1787583403896_tchoz",
+    "taskName": "Alvin",
+    "procoreNumber": "09.035 Procurements",
+    "username": "redeemer0211",
+    "amount": 117.27,
+    "successfulConversion": true,
+    "approvedByTL": "Etheria",
+    "addedToGCPay": true,
+    "lienReleaseSigned": true,
+    "paidByCreditCard": true,
+    "paidByCheck": false,
+    "startedAt": "2026-08-24T14:58:52.584Z",
+    "completedAt": "2026-08-25T02:36:38.899Z",
+    "durationMs": 41858478
+  }
+]

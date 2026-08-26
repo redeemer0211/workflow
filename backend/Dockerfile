@@ -9,4 +9,4 @@ COPY src ./src
 ENV NODE_ENV=production
 EXPOSE 4000
 
-CMD ["node", "src/index.js"]
+CMD ["node", "src/server.js"]

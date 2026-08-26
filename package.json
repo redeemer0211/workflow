@@ -1,12 +1,9 @@
 {
-  "name": "task-tracker-backend",
+  "name": "task-tracker-vercel",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "scripts": {
-    "start": "node src/index.js",
-    "dev": "node --watch src/index.js"
-  },
+  "description": "Root package.json exists specifically for Vercel's api/ serverless function build — it needs dependencies resolvable from the repo root, since api/graphql.js imports from backend/src/. This intentionally duplicates backend/package.json's dependency list rather than using npm workspaces, to avoid changing how the already-working Docker build resolves backend/'s own dependencies. If you add a new backend dependency, add it in both places.",
   "dependencies": {
     "@apollo/server": "^4.11.3",
     "cookie-parser": "^1.4.6",
@@ -17,6 +14,7 @@
     "google-auth-library": "^9.14.2",
     "graphql": "^16.9.0",
     "jsonwebtoken": "^9.0.2",
+    "mongodb": "^6.10.0",
     "nodemailer": "^6.9.14"
   }
 }

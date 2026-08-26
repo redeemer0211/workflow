@@ -5,11 +5,31 @@ employees work them through a locked, two-stage flow (amount/conversion →
 team-lead approval → GCPay/lien/payment checklist), and everything is timed
 and logged. The API is GraphQL; the UI is deliberately plain and minimal.
 
+Deployable two ways: as a single Vercel project (serverless, MongoDB-backed —
+see [Deploying to Vercel](#deploying-to-vercel)), or via Docker Compose as a
+traditional always-on Express server (same code, same database, just run
+differently — see [Running with Docker](#running-with-docker)).
+
 ## Structure
 
 ```
 task-tracker/
-├── backend/            Node/Express + Apollo Server (GraphQL), JSON-file persistence
+├── api/
+│   └── graphql.js       Vercel serverless entry point — wraps app.js's Express
+│                         app in a (req, res) handler, caches it across warm
+│                         invocations. Only used by Vercel; Docker/local dev
+│                         goes through backend/src/server.js instead.
+├── package.json          Root-level, exists only so Vercel's function bundler
+│                          can resolve backend/'s dependencies from the repo
+│                          root (api/graphql.js imports backend/src/app.js).
+│                          Mirrors backend/package.json's dependency list —
+│                          add a new backend dependency in both places.
+├── vercel.json            Rewrites /graphql → /api/graphql, and everything
+│                          else that isn't /api/* → /index.html (SPA fallback,
+│                          needed for e.g. /onboard?token=... links to work
+│                          on a hard refresh, not just client-side nav).
+│
+├── backend/            Node/Express + Apollo Server (GraphQL), MongoDB persistence
 │   ├── src/
 │   │   ├── graphql/
 │   │   │   ├── typeDefs.js      the schema (SDL) — start here to see what's queryable
@@ -18,12 +38,17 @@ task-tracker/
 │   │   │   ├── authHelpers.js   requireAuth / requireRole / authorizeRoleOrApiKey / publicUser
 │   │   │   └── auditLog.js      logAction / logRaw — appends to the audit log
 │   │   ├── utils/       password hashing, invite tokens, email, sanitization,
-│   │   │               API key generation, login rate limiting
-│   │   ├── store.js     file-backed data layer with atomic read-modify-write
+│   │   │               API key generation, database-backed login rate limiting
+│   │   ├── db.js        MongoDB connection, cached across warm serverless invocations
+│   │   ├── store.js     data layer (get*/update* per "collection") — atomic
+│   │   │               read-modify-write via MongoDB transactions; this is
+│   │   │               the only file that changes if you ever swap databases
 │   │   ├── config.js
-│   │   └── index.js     Express app: CORS allowlist, IP allowlist, rate limiting,
-│   │                    mounts Apollo Server on /graphql
-│   └── data/            users / tasks / completions / invites / audit_log / api_keys .json (generated)
+│   │   ├── app.js       builds the Express + Apollo app (CORS allowlist, IP
+│   │   │               allowlist, rate limiting, /graphql) but never calls
+│   │   │               .listen() — shared by both entry points below
+│   │   └── server.js     Docker/local-dev entry point: createApp() + .listen()
+│   └── Dockerfile
 │
 ├── frontend/            Vite + React + Tailwind
 │   └── src/
@@ -212,8 +237,8 @@ immediately and land straight on their dashboard.
 A few things worth knowing about how this works:
 
 - The link embeds a random 256-bit token (`crypto.randomBytes(32)`); only its
-  SHA-256 hash is stored (`backend/src/utils/tokens.js`) — a leaked
-  `data/invites.json` doesn't hand out working invite links.
+  SHA-256 hash is stored (`backend/src/utils/tokens.js`) — a database leak
+  doesn't hand out working invite links.
 - Links expire after 7 days and are single-use (`inviteInfo`/`acceptInvite`
   both check `acceptedAt` and `expiresAt`).
 - Admin can see everything outstanding under Team → **Pending invitations**,
@@ -230,12 +255,13 @@ A few things worth knowing about how this works:
   username doubles as the reference key for a person's tasks, TL
   approvals, and completion records throughout the app, this isn't a
   simple field edit — `changeUsername` (`backend/src/graphql/resolvers.js`)
-  cascades the rename across `tasks.json` (`assignedTo` and
-  `approvedByTL`) and `completions.json` (`username` and `approvedByTL`)
-  in the same operation, so their history stays attached to them instead
-  of silently orphaning. Historical audit log entries are deliberately
-  left referencing the old username — a log shouldn't get rewritten after
-  the fact. The renamed person's existing session becomes invalid (it's
+  cascades the rename across every task (`assignedTo` and `approvedByTL`)
+  and completion record (`username` and `approvedByTL`) referencing the
+  old username, in the same operation, so their history stays attached to
+  them instead of silently orphaning. Historical audit log entries are
+  deliberately left referencing the old username — a log shouldn't get
+  rewritten after the fact. The renamed person's existing session becomes
+  invalid (it's
   tied to the old username), so they'll need to log in again.
 - Admin also has **self-service** username/password changes, in the
   topbar (Change username / Change password) — the same gap employees and
@@ -267,13 +293,14 @@ disappears once you set real credentials.
 resolvers — they run once per task returned by a query. Before this fix,
 each one called `store.getUsers()` directly, so a query like
 `allTasks { name assignedToName }` returning 50 tasks meant **50 separate
-reads of the whole `users.json` file** for one request.
+reads of every user** for one request.
 
 The fix lives in `backend/src/graphql/context.js`: `buildContext()` returns
 a `getUsersCached()` function that memoizes the *promise* from
 `store.getUsers()` for the lifetime of that one request. `nameFor()` in
 `resolvers.js` calls `ctx.getUsersCached()` instead of `store.getUsers()`
-directly, so the first call actually reads the file and every subsequent
+directly, so the first call actually reads from the database and every
+subsequent
 call in the same request reuses that same in-flight/resolved promise — one
 read no matter how many tasks are in the result. A fresh context (and so a
 fresh cache) is created per request, so this never serves stale data across
@@ -289,39 +316,60 @@ simpler tool that does the same job here.
 
 ## Concurrency safety
 
-`backend/src/store.js` reads/writes the JSON data files, and every mutation
-resolver goes through `store.updateTasks(mutator)` / `updateUsers` /
-`updateInvites` / `updateCompletions` — never a plain read followed later by
-a plain write. That distinction matters: locking only the write step (an
-earlier version of this store did exactly that) still lets two concurrent
-requests both read the same stale snapshot before either writes, so the
-second write silently erases the first request's change. `update*()` holds
-the lock across the read too, so a concurrent request always starts from
-the latest data — the entire read-modify-write cycle for a given file is
-atomic, not just the write.
+`backend/src/store.js` talks to MongoDB, and every mutation resolver goes
+through `store.updateTasks(mutator)` / `updateUsers` / `updateInvites` /
+`updateCompletions` / etc. — never a plain read followed later by a plain
+write. That distinction matters: locking only the write step still lets
+two concurrent requests both read the same stale snapshot before either
+writes, so the second write silently erases the first request's change.
+`update*()` wraps the read, the mutator's changes, and the write in one
+MongoDB transaction (`session.withTransaction`, see `store.js`), so a
+concurrent request always starts from the latest committed data — the
+entire read-modify-write cycle is atomic, not just the write.
 
-This is what actually stops, for example, two team leads approving the same
-task at the same instant, or two rapid clicks on "Start task" both
-succeeding: whichever request's `update*()` call runs second sees the
-state the first one just wrote, and its own validation (task not already
+This is what actually stops, for example, two team leads approving the
+same task at the same instant, or two rapid clicks on "Start task" both
+succeeding: whichever request's transaction commits second sees the state
+the first one just wrote, and its own validation (task not already
 approved, no other active task, etc.) fails cleanly instead of silently
 overwriting anything.
 
-The write itself is a full-file rewrite (there's no per-row locking), so
-this scales fine for the concurrency a small team generates but isn't
-meant for high-throughput use — if that ever becomes a real constraint,
-swapping `store.js` for a real database is the natural next step; nothing
-in `resolvers.js` would need to change beyond that one file's internals.
+This matters specifically *because* of the serverless deployment target:
+an earlier version of this store used an in-process JavaScript lock (a
+promise chain) instead of a database transaction, which only guarantees
+anything within a single long-lived process. On Vercel, concurrent
+requests routinely land on entirely separate serverless instances with no
+shared memory at all — an in-process lock provides zero protection there.
+A transaction is enforced by the database itself, which every instance
+talks to regardless of which one handles a given request, so it's the
+correct tool once "the app" can mean more than one running process at a
+time.
+
+MongoDB transactions require a replica set — every Atlas cluster (even the
+free M0 tier) already is one; local Docker use configures a single-node
+replica set specifically so this works there too (see
+`docker-compose.yml`).
+
+The `mutate()` helper loads a whole "collection" (e.g. every task) into
+memory, runs the mutator against it, and writes the whole thing back
+inside the transaction — same tradeoff the JSON-file version had, just
+now backed by a database instead of a file. Fine for the concurrency and
+data volume a small team generates; if this ever needed to scale past
+that, moving to per-document updates (one MongoDB document per task,
+updated individually) would be the natural next step, and it's the kind
+of change that stays contained to `store.js` — nothing in `resolvers.js`
+would need to change, the same way it didn't when this moved from JSON
+files to a database in the first place.
 
 ## Activity / audit log
 
 Every sign-in (successful or not), sign-out, invite sent/resent/revoked/
 accepted, password change, profile edit, task import, and task-state
-transition is recorded to `data/audit_log.json` via
-`backend/src/graphql/auditLog.js`, using the same atomic `store.update*()`
-pattern as everything else. Each entry captures the actor's username and
-role, their IP address, a machine-readable action code (e.g.
-`task.approved`), a target type/id, and a human-readable summary.
+transition is recorded via `backend/src/graphql/auditLog.js`, using the
+same atomic `store.update*()` pattern as everything else. Each entry
+captures the actor's username and role, their IP address, a
+machine-readable action code (e.g. `task.approved`), a target type/id, and
+a human-readable summary.
 
 View it under Admin → **Activity log** — filterable by username, most
 recent first, capped at 200 entries in the UI (the `auditLog` GraphQL query
@@ -349,10 +397,16 @@ results for either role.
 
 ## Running locally (without Docker)
 
+Needs a MongoDB connection either way — a free [Atlas](https://mongodb.com/cloud/atlas)
+cluster (M0 tier) is the easiest option and works identically to what
+Vercel uses in production; get its connection string from Atlas →
+Database → Connect → Drivers.
+
 ```bash
 # backend
 cd backend
 cp .env.example .env
+# edit .env — set MONGODB_URI to your Atlas connection string
 npm install
 npm run dev          # http://localhost:4000/graphql
 
@@ -362,18 +416,22 @@ npm install
 npm run dev           # http://localhost:5173, proxies /graphql to :4000
 ```
 
-Open http://localhost:5173. Default admin login: **admin / admin123**.
-There's no "change password" UI on the admin screen yet (only employees and
-team leads have it) — to change the admin password, set
-`ADMIN_DEFAULT_PASSWORD` in `backend/.env` before the first run (it's only
-used to seed the account once), or run the `changePassword` mutation directly
-against `/graphql` while logged in as admin.
+Open http://localhost:5173. Default admin login: **admin / admin123**. Set
+`ADMIN_DEFAULT_PASSWORD` in `backend/.env` before the first run to seed a
+different password instead (it's only read once, when the `users`
+collection is empty) — or just log in and change it from the admin's
+**Profile** page afterward.
 
 ## Running with Docker
+
+No Atlas account needed here — `docker-compose.yml` runs its own MongoDB
+container (configured as a single-node replica set, since `store.js`'s
+transactions require one).
 
 ```bash
 cp backend/.env.example backend/.env
 # edit backend/.env — set a real JWT_SECRET and admin password
+# (MONGODB_URI in this file is ignored under Docker — see below)
 
 docker compose up --build
 ```
@@ -383,19 +441,71 @@ docker compose up --build
 
 The frontend's nginx container proxies `/graphql` to the backend container,
 so the browser only ever talks to one origin — same pattern as the Vite dev
-proxy locally.
+proxy locally, and the same same-origin approach Vercel's `vercel.json`
+rewrite achieves in production. `docker-compose.yml` overrides `MONGODB_URI`
+to point at its own `mongo` container regardless of what's in
+`backend/.env`, so that file only needs the other settings (`JWT_SECRET`,
+`PASSWORD_PEPPER`, etc.) for Docker use. Data persists in the `mongo_data`
+Docker volume.
 
-Task/user/completion data persists in the `backend_data` Docker volume
-(backed by JSON files). For anything beyond a small internal tool, swap
-`backend/src/store.js` for a real database (Postgres, SQLite) — the rest of
-the app, resolvers included, only depends on the five functions it exports.
+## Deploying to Vercel
+
+One Vercel project covers both the frontend and the API — there's no
+separate backend deployment or second project to set up.
+
+1. **Get a MongoDB connection string.** [Atlas](https://mongodb.com/cloud/atlas),
+   free M0 tier, is enough for this app (and, importantly, is a replica
+   set — required for `store.js`'s transactions). Database → Connect →
+   Drivers → copy the string, fill in your database user's password, add
+   a database name before the `?` (e.g. `.../workflow?retryWrites=...`).
+2. **Import the repo into Vercel** (New Project → import from GitHub).
+   Leave the root directory as the repo root — `vercel.json` at the top
+   level handles routing both the static frontend build and the
+   `api/graphql.js` serverless function from there; there's nothing to
+   change in Vercel's build settings.
+3. **Set environment variables** (Project → Settings → Environment
+   Variables) — same names as `backend/.env.example`, at minimum:
+   `MONGODB_URI`, `JWT_SECRET`, `PASSWORD_PEPPER`, `COOKIE_SECURE=true`,
+   `ADMIN_DEFAULT_PASSWORD`. `FRONTEND_URL` should be your Vercel
+   deployment's own URL (e.g. `https://your-app.vercel.app`) — used both
+   to build invite email links and as the CORS allowlist's base entry,
+   though CORS barely matters here since the frontend and API share an
+   origin by design. Everything else (`SMTP_*`, `GOOGLE_CLIENT_ID`,
+   `IP_ALLOWLIST`, `ADDITIONAL_ALLOWED_ORIGINS`) is optional, same as
+   local use.
+4. **Deploy.** First request seeds the admin account the same way local/
+   Docker use does (`app.js`'s `seedAdmin()`, called once per cold start,
+   a no-op once the `users` collection is non-empty). Log in with
+   `admin` / whatever you set `ADMIN_DEFAULT_PASSWORD` to, and change it
+   from the Profile page.
+
+A few things specific to running this way, worth knowing:
+
+- **Cold starts.** The first request to a fresh serverless instance pays
+  for `apollo.start()` plus the Mongo connection setup; `api/graphql.js`
+  caches the built app (and `db.js` caches the Mongo connection) across
+  that instance's later, warm invocations — so this cost is per cold
+  start, not per request.
+- **The general rate limiter is per-instance, not global.** `express-rate-limit`'s
+  counters live in whichever serverless instance handled a given request,
+  not in the database — under real traffic spread across multiple
+  instances, the effective ceiling is softer than the configured
+  300-per-5-minutes suggests. Login brute-force lockout doesn't have this
+  gap, since it's specifically backed by the database
+  (`utils/loginRateLimit.js`) rather than in-memory, because that
+  particular protection actually needs to hold regardless of which
+  instance picks up the next attempt.
+- **No persistent local disk, by design.** This is *why* the database
+  migration happened in the first place — don't add anything to this app
+  that assumes writing to local disk will still be there on the next
+  request; it won't be, on Vercel specifically.
 
 ## Security notes
 
 - **Task spreadsheet uploads are capped at 5MB**, checked twice: the
   frontend (`UploadTasksTab.jsx`) rejects an oversized file before it's even
   read into the browser (so a huge file can't freeze the tab while parsing),
-  and the backend (`backend/src/index.js`) independently caps the `/graphql`
+  and the backend (`backend/src/app.js`) independently caps the `/graphql`
   request body at 5MB and returns a clean `413` — this is the real
   enforcement, since the frontend check is trivially bypassed by anyone
   calling the API directly.
@@ -404,7 +514,8 @@ the app, resolvers included, only depends on the five functions it exports.
   salt (stored alongside the hash, in the self-describing format
   `pbkdf2_sha256$iterations$salt$hash`), and every hash also mixes in
   `PASSWORD_PEPPER` — a single secret shared by all passwords, kept only in
-  `backend/.env`, never in the data files. Comparison uses
+  `backend/.env` (or Vercel's env vars), never in the database. Comparison
+  uses
   `crypto.timingSafeEqual` to avoid leaking timing information.
   **Set a real `PASSWORD_PEPPER` before any real use** — the server logs a
   warning on startup if it's left at the insecure dev default, and changing
@@ -439,7 +550,7 @@ Two separate layers, deliberately not one shared limit — a single limit
 across every operation would either be too loose to actually stop password
 guessing or too strict for normal dashboard usage (tab switching, polling):
 
-- **General abuse protection** (`backend/src/index.js`): `express-rate-limit`
+- **General abuse protection** (`backend/src/app.js`): `express-rate-limit`
   caps all `/graphql` traffic at 300 requests per 5 minutes per IP.
 - **Login brute-force protection** (`backend/src/utils/loginRateLimit.js`):
   a separate, in-memory tracker keyed by IP + username specifically. 5
@@ -452,7 +563,7 @@ guessing or too strict for normal dashboard usage (tab switching, polling):
 
 ### CORS policy
 
-`backend/src/index.js` uses an explicit allowlist (`config.allowedOrigins`
+`backend/src/app.js` uses an explicit allowlist (`config.allowedOrigins`
 — `FRONTEND_URL` plus anything in `ADDITIONAL_ALLOWED_ORIGINS`), not
 "reflect whatever origin asked," which was the previous, looser behavior.
 Requests with no `Origin` header at all (server-to-server calls, curl, the
@@ -464,7 +575,7 @@ origin gets a clean `403`, not Express's default opaque `500`.
 ### IP allowlisting
 
 Off by default — `IP_ALLOWLIST` is empty unless you set it, and an empty
-list is a true no-op (`backend/src/index.js`), so this can never lock you
+list is a true no-op (`backend/src/app.js`), so this can never lock you
 out of your own app by accident. Set a comma-separated list of IPs to
 restrict `/graphql` to just those (e.g. an office network or VPN range).
 Double-check your own current IP before enabling this on a live
