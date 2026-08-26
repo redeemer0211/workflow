@@ -2,7 +2,7 @@
   "rewrites": [
     {
       "source": "/graphql",
-      "destination": "/api"
+      "destination": "/api/graphql"
     }
   ]
 }
