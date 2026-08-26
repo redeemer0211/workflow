@@ -32,12 +32,13 @@ async function nameFor(ctx, username) {
 
 function setAuthCookie(res, username) {
   const token = jwt.sign({ username }, config.jwtSecret, { expiresIn: '8h', algorithm: 'HS256' });
-  res.cookie('token', token, {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: config.cookieSecure,
-    maxAge: 8 * 60 * 60 * 1000,
-  });
+res.cookie("token", token, {
+  httpOnly: true,
+  secure: true,
+  sameSite: "none",
+  path: "/",
+  maxAge: 8 * 60 * 60 * 1000
+});
 }
 
 // A handful of resolvers now accept either a real user session or an API
