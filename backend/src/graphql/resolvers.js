@@ -163,8 +163,12 @@ export const resolvers = {
     },
 
     completions: async (_parent, _args, ctx) => {
-      authorizeRoleOrApiKey(ctx, ['admin'], 'read_completions');
-      return store.getCompletions();
+      authorizeRoleOrApiKey(ctx, ['admin', 'tl'], 'read_completions');
+      const completions = await store.getCompletions();
+      if (ctx.user && ctx.user.role === 'tl') {
+        return completions.filter((c) => c.approvedByTL === ctx.user.username);
+      }
+      return completions;
     },
 
     pendingInvites: async (_parent, _args, ctx) => {

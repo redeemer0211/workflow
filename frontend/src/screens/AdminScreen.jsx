@@ -8,7 +8,7 @@ import ProfileSettingsScreen from './ProfileSettingsScreen.jsx';
 import AdminTeamTab from './AdminTeamTab.jsx';
 import UploadTasksTab from './UploadTasksTab.jsx';
 import AdminAllTasksTab from './AdminAllTasksTab.jsx';
-import AdminCompletionsTab from './AdminCompletionsTab.jsx';
+import CompletionsTab from './CompletionsTab.jsx';
 import ActivityLogTab from './ActivityLogTab.jsx';
 import AdminApiKeysTab from './AdminApiKeysTab.jsx';
 
@@ -65,7 +65,7 @@ export default function AdminScreen() {
         {tab === 'team' && <AdminTeamTab />}
         {tab === 'upload' && <UploadTasksTab />}
         {tab === 'alltasks' && <AdminAllTasksTab />}
-        {tab === 'completions' && <AdminCompletionsTab />}
+        {tab === 'completions' && <CompletionsTab />}
         {tab === 'activity' && <ActivityLogTab />}
         {tab === 'apikeys' && <AdminApiKeysTab />}
       </div>

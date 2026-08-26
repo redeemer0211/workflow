@@ -9,6 +9,7 @@ import TLPendingTab from './TLPendingTab.jsx';
 import TLHistoryTab from './TLHistoryTab.jsx';
 import UploadTasksTab from './UploadTasksTab.jsx';
 import ActivityLogTab from './ActivityLogTab.jsx';
+import CompletionsTab from './CompletionsTab.jsx';
 
 export default function TLScreen() {
   const { user, logout } = useAuth();
@@ -55,14 +56,17 @@ export default function TLScreen() {
           tabs={[
             { key: 'pending', label: 'Pending approval' },
             { key: 'history', label: 'My approvals' },
+            { key: 'completions', label: 'Completions' },
             { key: 'upload', label: 'Upload tasks' },
             { key: 'activity', label: 'Activity log' },
+            
           ]}
           active={tab}
           onChange={setTab}
         />
         {tab === 'pending' && <TLPendingTab />}
         {tab === 'history' && <TLHistoryTab />}
+        {tab === 'completions' && <CompletionsTab />}
         {tab === 'upload' && <UploadTasksTab />}
         {tab === 'activity' && <ActivityLogTab />}
       </div>

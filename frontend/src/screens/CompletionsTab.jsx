@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Download } from 'lucide-react';
 import { api } from '../api/client.js';
+import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { Card } from '../components/Card.jsx';
 import { EmptyState } from '../components/EmptyState.jsx';
@@ -33,7 +34,9 @@ function csvCell(value) {
   return /[",\n]/.test(str) ? '"' + str.replace(/"/g, '""') + '"' : str;
 }
 
-export default function AdminCompletionsTab() {
+export default function CompletionsTab() {
+  const { user } = useAuth();
+  const isTL = user.role === 'tl';
   const showToast = useToast();
   const [completions, setCompletions] = useState([]);
   const [users, setUsers] = useState([]);
@@ -97,14 +100,20 @@ export default function AdminCompletionsTab() {
       <div className="mb-5">
         <div className="flex items-center justify-between gap-4">
           <h3 className="text-sm font-semibold text-gray-900">Completion log</h3>
-          {!loading && !!completions.length && (
-            <GhostBtn onClick={downloadCsv} className="shrink-0">
-              <Download className="mr-1.5 inline h-4 w-4" />
-              Download CSV
-            </GhostBtn>
-          )}
+          <GhostBtn
+            onClick={downloadCsv}
+            disabled={loading || !completions.length}
+            className="shrink-0 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+          >
+            <Download className="mr-1.5 inline h-4 w-4" />
+            Download CSV
+          </GhostBtn>
         </div>
-        <p className="mt-1 text-sm text-gray-500">Every finished task, what was recorded, and how long it took.</p>
+        <p className="mt-1 text-sm text-gray-500">
+          {isTL
+            ? 'Tasks you approved that have since been completed, with what was recorded and how long they took.'
+            : 'Every finished task, what was recorded, and how long it took.'}
+        </p>
       </div>
       {loading ? (
         <div className="p-6 text-center text-sm text-gray-400">Loading…</div>
