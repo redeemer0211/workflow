@@ -17,7 +17,7 @@ const app = express();
 // nginx's internal address instead of the real client IP that ends up in
 // the audit log (and now, the rate limiter and IP allowlist too).
 // Locally (Vite dev proxy or hitting :4000 directly) this has no effect.
-app.set('trust proxy', true);
+app.set('trust proxy', 1);
 app.use(cookieParser());
 
 // CORS: an explicit allowlist (config.allowedOrigins), not "reflect

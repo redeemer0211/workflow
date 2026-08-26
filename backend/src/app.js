@@ -26,7 +26,7 @@ export async function createApp() {
   // real one that ends up in the audit log, the rate limiter, and the IP
   // allowlist. Locally (Vite dev proxy or hitting :4000 directly) this has
   // no effect either way.
-  app.set('trust proxy', true);
+  app.set('trust proxy', 1);
   app.use(cookieParser());
 
   // CORS: an explicit allowlist (config.allowedOrigins), not "reflect
