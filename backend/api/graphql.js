@@ -1,4 +1,4 @@
-import { createApp } from '../backend/src/app.js';
+import { createApp } from '../src/app.js';
 
 // Cached across warm invocations of the same underlying instance — a cold
 // start pays for Apollo's startup + the admin-seed check once; a warm
