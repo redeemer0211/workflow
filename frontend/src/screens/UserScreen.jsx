@@ -4,6 +4,7 @@ import { api } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { Topbar } from '../components/Topbar.jsx';
+import { Tabs } from '../components/Tabs.jsx';
 import { GhostBtn, PrimaryBtn } from '../components/Buttons.jsx';
 import { Modal } from '../components/Modal.jsx';
 import { EmptyState } from '../components/EmptyState.jsx';
@@ -20,6 +21,7 @@ export default function UserScreen() {
   const [loading, setLoading] = useState(true);
   const [startId, setStartId] = useState(null);
   const [showProfile, setShowProfile] = useState(false);
+  const [tab, setTab] = useState('assigned');
 
   async function load() {
     setLoading(true);
@@ -35,11 +37,28 @@ export default function UserScreen() {
     load();
   }, []);
 
+  const active = tasks.find((t) => ['in_progress', 'pending_approval', 'approved'].includes(t.status));
+
+  // The actual lock: whenever a task is active, force the view onto the
+  // "In progress" tab — Assigned/Completed become unreachable, not just
+  // visually disabled, since there's no way to switch to them (see the
+  // disabled tabs below) and this effect overrides any tab that was
+  // already selected. When the active task clears (completed, or was
+  // never started), release back to Assigned — but only if "In progress"
+  // is where they were; if they'd already navigated to Completed on their
+  // own, leave them there instead of yanking them away.
+  useEffect(() => {
+    if (active) {
+      setTab('active');
+    } else {
+      setTab((t) => (t === 'active' ? 'assigned' : t));
+    }
+  }, [active ? active.id : null]);
+
   if (showProfile) {
     return <ProfileSettingsScreen onBack={() => setShowProfile(false)} />;
   }
 
-  const active = tasks.find((t) => ['in_progress', 'pending_approval', 'approved'].includes(t.status));
   const pending = tasks.filter((t) => t.status === 'assigned');
   const done = tasks.filter((t) => t.status === 'completed');
   const displayed = user.fullName || user.username;
@@ -55,6 +74,12 @@ export default function UserScreen() {
       setStartId(null);
     }
   }
+
+  const tabsConfig = [
+    { key: 'assigned', label: 'Assigned', disabled: !!active },
+    { key: 'active', label: 'In Progress' },
+    { key: 'completed', label: 'Completed', disabled: !!active },
+  ];
 
   return (
     <div className="min-h-screen bg-white text-gray-900">
@@ -90,43 +115,50 @@ export default function UserScreen() {
           <div className="p-6 text-center text-sm text-gray-400">Loading…</div>
         ) : (
           <>
-            {active && <ActivePanel task={active} onChanged={load} />}
+            <Tabs tabs={tabsConfig} active={tab} onChange={setTab} />
 
-            <div className="mb-4 text-xs font-medium uppercase tracking-wide text-gray-400">Assigned tasks</div>
-            {!pending.length ? (
-              <EmptyState>
-                {active
-                  ? 'No other tasks waiting — finish your active one first.'
-                  : 'No tasks assigned yet. Check back after your admin uploads the next batch.'}
-              </EmptyState>
-            ) : (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {pending.map((t, i) => (
-                  <TaskCard key={t.id} task={t} index={i} locked={!!active} onStart={setStartId} />
-                ))}
-              </div>
-            )}
-
-            <div className="mb-4 mt-10 text-xs font-medium uppercase tracking-wide text-gray-400">Completed</div>
-            {!done.length ? (
-              <EmptyState>Nothing completed yet.</EmptyState>
-            ) : (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {done
-                  .slice()
-                  .reverse()
-                  .map((t) => (
-                    <div key={t.id} className="rounded-xl border border-gray-100 p-5 opacity-70">
-                      <h4 className="mb-2 text-sm font-semibold text-gray-900">{t.name}</h4>
-                      <div className="mb-4 font-mono text-xs text-gray-400">Procore # {t.procoreNumber}</div>
-                      <div className="flex items-center justify-between">
-                        <Chip status="completed">completed</Chip>
-                        <span className="font-mono text-xs text-emerald-600">{formatDuration(t.durationMs)}</span>
-                      </div>
-                    </div>
+            {tab === 'assigned' &&
+              (!pending.length ? (
+                <EmptyState>
+                  {active
+                    ? 'No other tasks waiting — finish your active one first.'
+                    : 'No tasks assigned yet. Check back after your admin uploads the next batch.'}
+                </EmptyState>
+              ) : (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {pending.map((t, i) => (
+                    <TaskCard key={t.id} task={t} index={i} locked={!!active} onStart={setStartId} />
                   ))}
-              </div>
-            )}
+                </div>
+              ))}
+
+            {tab === 'active' &&
+              (active ? (
+                <ActivePanel task={active} onChanged={load} />
+              ) : (
+                <EmptyState>No active task right now — start one from the Assigned tab.</EmptyState>
+              ))}
+
+            {tab === 'completed' &&
+              (!done.length ? (
+                <EmptyState>Nothing completed yet.</EmptyState>
+              ) : (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {done
+                    .slice()
+                    .reverse()
+                    .map((t) => (
+                      <div key={t.id} className="rounded-xl border border-gray-100 p-5 opacity-70">
+                        <h4 className="mb-2 text-sm font-semibold text-gray-900">{t.name}</h4>
+                        <div className="mb-4 font-mono text-xs text-gray-400">Procore # {t.procoreNumber}</div>
+                        <div className="flex items-center justify-between">
+                          <Chip status="completed">completed</Chip>
+                          <span className="font-mono text-xs text-emerald-600">{formatDuration(t.durationMs)}</span>
+                        </div>
+                      </div>
+                    ))}
+                </div>
+              ))}
           </>
         )}
       </div>

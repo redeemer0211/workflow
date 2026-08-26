@@ -6,10 +6,15 @@ export function Tabs({ tabs, active, onChange }) {
       {tabs.map((t) => (
         <button
           key={t.key}
-          onClick={() => onChange(t.key)}
+          onClick={() => !t.disabled && onChange(t.key)}
+          disabled={t.disabled}
           className={
             '-mb-px border-b-2 pb-3 text-sm font-medium transition-colors ' +
-            (active === t.key ? 'border-gray-900 text-gray-900' : 'border-transparent text-gray-400 hover:text-gray-600')
+            (t.disabled
+              ? 'cursor-not-allowed border-transparent text-gray-300'
+              : active === t.key
+              ? 'border-gray-900 text-gray-900'
+              : 'border-transparent text-gray-400 hover:text-gray-600')
           }
         >
           {t.label}
