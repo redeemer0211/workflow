@@ -5,7 +5,7 @@
 // clicks, tools like Apollo Client / urql just add caching and React
 // hooks on top of the same idea.
 
-const ENDPOINT = '/graphql';
+const ENDPOINT = 'https://workflow-delta-rouge.vercel.app/api/graphql';
 
 async function gqlRequest(query, variables) {
   const res = await fetch(ENDPOINT, {
