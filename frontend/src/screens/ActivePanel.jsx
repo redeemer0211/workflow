@@ -170,7 +170,9 @@ export default function ActivePanel({ task, onChanged }) {
       <h2 className="mb-1 text-xl font-semibold text-gray-900">{task.name}</h2>
       <div className="mb-6 font-mono text-xs text-gray-400">Procore # {task.procoreNumber}</div>
       <div className="mb-1 text-xs text-gray-400">Time elapsed</div>
-      <div className="mb-7 font-mono text-3xl font-semibold tabular-nums text-gray-900">{formatTimer(elapsed)}</div>
+      <div className="mb-7 font-mono text-3xl font-semibold tabular-nums text-gray-900">
+        {task.startedAt ? formatTimer(elapsed) : 'Loading...'}
+      </div>
 
       {isEmployeeBreak ? (
         <div className="rounded-lg bg-amber-50 p-6 text-center">
