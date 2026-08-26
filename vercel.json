@@ -1,8 +1,0 @@
-{
-  "installCommand": "npm install",
-  "outputDirectory": "frontend/dist",
-  "rewrites": [
-    { "source": "/graphql", "destination": "/api/graphql" },
-    { "source": "/((?!api/).*)", "destination": "/index.html" }
-  ]
-}
