@@ -1,10 +1,37 @@
 import React, { useEffect, useState } from 'react';
+import { Download } from 'lucide-react';
 import { api } from '../api/client.js';
 import { useToast } from '../context/ToastContext.jsx';
 import { Card } from '../components/Card.jsx';
 import { EmptyState } from '../components/EmptyState.jsx';
 import { Chip } from '../components/Chip.jsx';
-import { formatMoney, formatDuration } from '../utils/format.js';
+import { GhostBtn } from '../components/Buttons.jsx';
+import { formatMoney, formatDuration, formatDate } from '../utils/format.js';
+
+const CSV_HEADERS = [
+  'Task name',
+  'Procore #',
+  'Employee',
+  'Amount',
+  'Successful conversion',
+  'Approved by',
+  'Added to GCPay',
+  'Lien release signed',
+  'Paid by credit card',
+  'Paid by check',
+  'Started at',
+  'Completed at',
+  'Duration',
+];
+
+// Wraps a value in quotes (doubling any internal quotes) only when it
+// actually needs it — a comma, quote, or newline inside a task name would
+// otherwise silently break the column alignment when opened in a
+// spreadsheet.
+function csvCell(value) {
+  const str = value === null || value === undefined ? '' : String(value);
+  return /[",\n]/.test(str) ? '"' + str.replace(/"/g, '""') + '"' : str;
+}
 
 export default function AdminCompletionsTab() {
   const showToast = useToast();
@@ -27,10 +54,58 @@ export default function AdminCompletionsTab() {
     return u && u.fullName ? u.fullName : username;
   }
 
+  function downloadCsv() {
+    // Same most-recent-first order as the table below, so the export
+    // matches what's on screen rather than surprising anyone comparing them.
+    const rows = completions
+      .slice()
+      .reverse()
+      .map((c) => [
+        c.taskName,
+        c.procoreNumber || '',
+        nameFor(c.username),
+        // Amount as a plain number, not the "$1,234.56" display string —
+        // that way it's directly summable in Excel/Sheets, not text.
+        c.amount ?? '',
+        c.successfulConversion ? 'Yes' : 'No',
+        c.approvedByTL ? nameFor(c.approvedByTL) : '',
+        c.addedToGCPay ? 'Yes' : 'No',
+        c.lienReleaseSigned ? 'Yes' : 'No',
+        c.paidByCreditCard ? 'Yes' : 'No',
+        c.paidByCheck ? 'Yes' : 'No',
+        c.startedAt ? formatDate(c.startedAt) : '',
+        c.completedAt ? formatDate(c.completedAt) : '',
+        formatDuration(c.durationMs),
+      ]);
+
+    const csv = [CSV_HEADERS, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
+    // Leading BOM so Excel (which otherwise guesses the wrong encoding)
+    // reads names with accented/non-ASCII characters correctly.
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'completions-' + new Date().toISOString().slice(0, 10) + '.csv';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
   return (
     <Card>
-      <h3 className="mb-1 text-sm font-semibold text-gray-900">Completion log</h3>
-      <p className="mb-5 text-sm text-gray-500">Every finished task, what was recorded, and how long it took.</p>
+      <div className="mb-5">
+        <div className="flex items-center justify-between gap-4">
+          <h3 className="text-sm font-semibold text-gray-900">Completion log</h3>
+          {!loading && !!completions.length && (
+            <GhostBtn onClick={downloadCsv} className="shrink-0">
+              <Download className="mr-1.5 inline h-4 w-4" />
+              Download CSV
+            </GhostBtn>
+          )}
+        </div>
+        <p className="mt-1 text-sm text-gray-500">Every finished task, what was recorded, and how long it took.</p>
+      </div>
       {loading ? (
         <div className="p-6 text-center text-sm text-gray-400">Loading…</div>
       ) : !completions.length ? (
