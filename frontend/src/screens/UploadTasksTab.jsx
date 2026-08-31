@@ -40,7 +40,7 @@ export default function UploadTasksTab() {
       try {
         const wb = XLSX.read(evt.target.result, { type: 'array' });
         const sheet = wb.Sheets[wb.SheetNames[0]];
-        const raw = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+        const raw = XLSX.utils.sheet_to_json(sheet, { defval: '', raw: false });
         const out = raw
           .map((r) => {
             const keys = Object.keys(r);
