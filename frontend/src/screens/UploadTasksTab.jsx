@@ -44,7 +44,13 @@ export default function UploadTasksTab() {
         const out = raw
           .map((r) => {
             const keys = Object.keys(r);
-            const findKey = (names) => keys.find((k) => names.includes(k.trim().toLowerCase()));
+            // Templates people type by hand often add a trailing colon
+            // ("Employee No:") like a form label — .trim() alone only
+            // strips whitespace, not punctuation, so that colon would
+            // otherwise silently break the match against the recognized
+            // name list below.
+            const normalize = (s) => s.trim().toLowerCase().replace(/[:.]+$/, '').trim();
+            const findKey = (names) => keys.find((k) => names.includes(normalize(k)));
             const nameKey = findKey(['name', 'record name', 'vendor name']);
             const procoreKey = findKey(['procore number', 'procore #', 'procore no', 'procore']);
             const empKey = findKey(['employee number', 'employee #', 'employee no', 'emp number', 'emp #']);
